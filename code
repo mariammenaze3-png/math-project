@@ -1,0 +1,79 @@
+import numpy as np
+from PIL import Image
+from scipy import ndimage
+import os
+
+# --- Task 1 & 2: Basic Transformation with Interpolation ---
+img = Image.open('free-nature-images.jpg').convert('RGB')
+img_array = np.asarray(img)
+
+# Define separate matrices
+angle_rad = np.radians(30)
+rotation_matrix = np.array([
+    [np.cos(angle_rad), -np.sin(angle_rad)], 
+    [np.sin(angle_rad), np.cos(angle_rad)]
+])
+
+scaling_matrix = np.array([
+    [2, 0], 
+    [0, 2]
+])
+
+shear_matrix = np.array([
+    [1, 0.2], 
+    [0.1, 1]
+])
+
+# Combined linear transformation matrix
+final_transformation = rotation_matrix @ scaling_matrix @ shear_matrix
+
+# Calculate image center to ensure rotation around the center (Affine logic)
+# image.shape is (height, width, channels)
+img_height, img_width = img_array.shape[:2]
+center_point = np.array([img_height, img_width]) / 2.0
+
+# Calculate the offset needed to keep the center of the image at the center of the frame
+# offset = center - (Matrix @ center)
+transformation_offset = center_point - (final_transformation @ center_point)
+
+# Apply transformation
+output_array = np.zeros_like(img_array)
+for channel in range(3):
+    output_array[:,:,channel] = ndimage.affine_transform(
+        img_array[:,:,channel], 
+        matrix=final_transformation, 
+        offset=transformation_offset, 
+        order=1
+    )
+
+# Save result of Task 1 & 2
+Image.fromarray(output_array).save('transformed_result.png')
+
+# --- Task 3: Morphing Sequence ---
+num_frames = 10
+os.makedirs('morph_frames', exist_ok=True)
+identity_matrix = np.eye(2)
+
+for i in range(num_frames):
+    t_ratio = i / (num_frames - 1)
+    
+    # Linear Interpolation between Identity and our final_transformation
+    current_step_matrix = (1 - t_ratio) * identity_matrix + t_ratio * final_transformation
+    
+    # Calculate offset for each frame to keep it centered during the morph
+    current_offset = center_point - (current_step_matrix @ center_point)
+    
+    frame_array = np.zeros_like(img_array)
+    for channel in range(3):
+        frame_array[:,:,channel] = ndimage.affine_transform(
+            img_array[:,:,channel], 
+            matrix=current_step_matrix, 
+            offset=current_offset, 
+            order=1
+        )
+    
+    Image.fromarray(frame_array).save(f'morph_frames/frame_{i:03d}.png')
+
+
+# --- Task 4: Analysis ---
+print("Final Transformation Matrix:\n", final_transformation)
